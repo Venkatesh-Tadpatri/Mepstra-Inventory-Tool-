@@ -1,0 +1,32 @@
+# Environment files (contain secrets - never commit)
+.env
+backend/.env
+frontend/.env
+
+# Python
+__pycache__/
+*.pyc
+backend/venv/
+backend/*.log
+backend/backend_out.log
+backend/backend_err.log
+*.db
+*.sqlite3
+
+# Node
+node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Uploaded/runtime storage (user data, not source)
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+
+# Claude Code local state
+.claude/scheduled_tasks.lock
+
+# Editor/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,120 @@
+import io
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import StreamingResponse
+from sqlalchemy import extract
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user, get_db, require_role
+from app.models.bom import BomHeader, BomItem
+from app.models.user import User, UserRole
+from app.schemas.bom import BomCheckResult, BomHeaderOut, BomReportRow
+from app.services.bom_check_service import run_bom_check
+from app.services.file_import_service import generate_bom_template, parse_bom_file
+
+router = APIRouter(prefix="/api/bom", tags=["BOM"])
+
+UPLOAD_ROLES = (UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.PRODUCTION, UserRole.STORE_MANAGER)
+
+
+@router.get("/template")
+def download_bom_template(_: User = Depends(get_current_user)):
+    content = generate_bom_template()
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="bom_upload_template.xlsx"'},
+    )
+
+
+@router.get("", response_model=List[BomHeaderOut])
+def list_boms(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    return db.query(BomHeader).order_by(BomHeader.uploaded_at.desc()).all()
+
+
+@router.get("/reports/list", response_model=List[BomReportRow])
+def list_bom_reports(
+    month: Optional[int] = Query(default=None, ge=1, le=12),
+    year: Optional[int] = Query(default=None, ge=2000),
+    project_name: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    query = db.query(BomHeader)
+    if project_name:
+        query = query.filter(BomHeader.project_name.ilike(f"%{project_name}%"))
+    if year:
+        query = query.filter(extract("year", BomHeader.uploaded_at) == year)
+    if month:
+        query = query.filter(extract("month", BomHeader.uploaded_at) == month)
+
+    headers = query.order_by(BomHeader.uploaded_at.desc()).all()
+
+    rows = []
+    for header in headers:
+        result = run_bom_check(db, header, create_requisitions=False)
+        total = result.summary.total_items
+        in_stock_percentage = round((result.summary.available_items / total) * 100, 1) if total else 0.0
+        rows.append(
+            BomReportRow(
+                bom_header_id=header.id,
+                project_name=header.project_name,
+                file_name=header.file_name,
+                uploaded_at=header.uploaded_at,
+                total_items=total,
+                available_items=result.summary.available_items,
+                shortage_items=result.summary.shortage_items,
+                out_of_stock_items=result.summary.out_of_stock_items,
+                in_stock_percentage=in_stock_percentage,
+                total_stock_value=result.summary.total_stock_value,
+                total_purchase_value=result.summary.total_purchase_value,
+            )
+        )
+    return rows
+
+
+@router.get("/{bom_id}", response_model=BomHeaderOut)
+def get_bom(bom_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    bom = db.query(BomHeader).filter(BomHeader.id == bom_id).first()
+    if not bom:
+        raise HTTPException(status_code=404, detail="BOM not found")
+    return bom
+
+
+@router.post("/upload", response_model=BomHeaderOut, status_code=201)
+async def upload_bom(
+    project_name: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(*UPLOAD_ROLES)),
+):
+    rows = await parse_bom_file(file)
+
+    bom_header = BomHeader(
+        project_name=project_name, file_name=file.filename, uploaded_by=current_user.id
+    )
+    db.add(bom_header)
+    db.flush()
+
+    for row in rows:
+        db.add(
+            BomItem(
+                bom_header_id=bom_header.id,
+                item_code=row["item_code"],
+                description=row["description"],
+                required_qty=row["required_qty"],
+            )
+        )
+
+    db.commit()
+    db.refresh(bom_header)
+    return bom_header
+
+
+@router.post("/{bom_id}/check", response_model=BomCheckResult)
+def check_bom(bom_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    bom_header = db.query(BomHeader).filter(BomHeader.id == bom_id).first()
+    if not bom_header:
+        raise HTTPException(status_code=404, detail="BOM not found")
+    return run_bom_check(db, bom_header)
