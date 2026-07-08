@@ -4,10 +4,12 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy import extract
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db, require_role
 from app.models.bom import BomHeader, BomItem
+from app.models.project import Project
 from app.models.user import User, UserRole
 from app.schemas.bom import BomCheckResult, BomHeaderOut, BomReportRow
 from app.services.bom_check_service import run_bom_check
@@ -74,6 +76,23 @@ def list_bom_reports(
     return rows
 
 
+@router.get("/latest-for-project", response_model=BomCheckResult)
+def latest_bom_for_project(
+    project_name: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    bom_header = (
+        db.query(BomHeader)
+        .filter(BomHeader.project_name == project_name)
+        .order_by(BomHeader.uploaded_at.desc())
+        .first()
+    )
+    if not bom_header:
+        raise HTTPException(status_code=404, detail="No BOM uploaded for this project")
+    return run_bom_check(db, bom_header, create_requisitions=False)
+
+
 @router.get("/{bom_id}", response_model=BomHeaderOut)
 def get_bom(bom_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     bom = db.query(BomHeader).filter(BomHeader.id == bom_id).first()
@@ -91,6 +110,10 @@ async def upload_bom(
 ):
     rows = await parse_bom_file(file)
 
+    project_name = project_name.strip()
+    if project_name and not db.query(Project).filter(Project.name == project_name).first():
+        db.add(Project(name=project_name))
+
     bom_header = BomHeader(
         project_name=project_name, file_name=file.filename, uploaded_by=current_user.id
     )
@@ -104,10 +127,16 @@ async def upload_bom(
                 item_code=row["item_code"],
                 description=row["description"],
                 required_qty=row["required_qty"],
+                category=row.get("category"),
             )
         )
 
-    db.commit()
+    try:
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Could not save this BOM: {exc}")
+
     db.refresh(bom_header)
     return bom_header
 

@@ -1,7 +1,9 @@
 import io
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
@@ -54,12 +56,13 @@ def inventory_excel(db: Session = Depends(get_db), _: User = Depends(get_current
     return _stream(excel, XLSX_MEDIA, "stock_valuation_report.xlsx")
 
 
-def _recommendation_rows(db: Session):
-    reqs = (
-        db.query(PurchaseRequisition)
-        .filter(PurchaseRequisition.status == RequisitionStatus.OPEN)
-        .all()
-    )
+def _recommendation_rows(db: Session, ids: str | None = None):
+    query = db.query(PurchaseRequisition).filter(PurchaseRequisition.status == RequisitionStatus.OPEN)
+    if ids:
+        id_list = [int(part) for part in ids.split(",") if part.strip().isdigit()]
+        if id_list:
+            query = query.filter(PurchaseRequisition.id.in_(id_list))
+    reqs = query.all()
     columns = ["Item Code", "Description", "Required Qty", "Available Qty", "To Purchase"]
     rows = [
         [r.item.item_code, r.item.description, r.required_qty, r.available_qty, r.to_purchase_qty]
@@ -69,15 +72,58 @@ def _recommendation_rows(db: Session):
 
 
 @router.get("/purchase-recommendations.pdf")
-def recommendations_pdf(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    columns, rows = _recommendation_rows(db)
+def recommendations_pdf(
+    ids: str | None = None, db: Session = Depends(get_db), _: User = Depends(get_current_user)
+):
+    columns, rows = _recommendation_rows(db, ids)
     pdf = generate_report_pdf("Auto Purchase Recommendation", columns, rows)
     return _stream(pdf, PDF_MEDIA, "purchase_recommendations.pdf")
 
 
 @router.get("/purchase-recommendations.xlsx")
-def recommendations_excel(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    columns, rows = _recommendation_rows(db)
+def recommendations_excel(
+    ids: str | None = None, db: Session = Depends(get_db), _: User = Depends(get_current_user)
+):
+    columns, rows = _recommendation_rows(db, ids)
+    excel = generate_report_excel("Auto Purchase Recommendation", columns, rows)
+    return _stream(excel, XLSX_MEDIA, "purchase_recommendations.xlsx")
+
+
+class RecommendationRowIn(BaseModel):
+    item_code: str
+    description: str = ""
+    required_qty: float = 0
+    available_qty: float = 0
+    to_purchase_qty: float = 0
+
+
+class RecommendationCustomRequest(BaseModel):
+    rows: List[RecommendationRowIn]
+
+
+def _custom_recommendation_rows(payload: RecommendationCustomRequest):
+    columns = ["Item Code", "Description", "Required Qty", "Available Qty", "To Purchase"]
+    rows = [
+        [r.item_code, r.description, r.required_qty, r.available_qty, r.to_purchase_qty]
+        for r in payload.rows
+    ]
+    return columns, rows
+
+
+@router.post("/purchase-recommendations/custom.pdf")
+def recommendations_custom_pdf(
+    payload: RecommendationCustomRequest, _: User = Depends(get_current_user)
+):
+    columns, rows = _custom_recommendation_rows(payload)
+    pdf = generate_report_pdf("Auto Purchase Recommendation", columns, rows)
+    return _stream(pdf, PDF_MEDIA, "purchase_recommendations.pdf")
+
+
+@router.post("/purchase-recommendations/custom.xlsx")
+def recommendations_custom_excel(
+    payload: RecommendationCustomRequest, _: User = Depends(get_current_user)
+):
+    columns, rows = _custom_recommendation_rows(payload)
     excel = generate_report_excel("Auto Purchase Recommendation", columns, rows)
     return _stream(excel, XLSX_MEDIA, "purchase_recommendations.xlsx")
 

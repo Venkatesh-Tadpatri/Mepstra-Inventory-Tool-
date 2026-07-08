@@ -18,6 +18,13 @@ import DownloadIcon from "@mui/icons-material/Download";
 import FileDropzone from "../../components/common/FileDropzone";
 import { downloadBomTemplate, useBomList, useUploadBom } from "../../api/bom";
 
+const BOM_ACCEPT = {
+  "text/csv": [".csv"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "application/vnd.ms-excel": [".xls"],
+  "application/pdf": [".pdf"],
+};
+
 export default function BomUpload() {
   const navigate = useNavigate();
   const { data: boms, isLoading } = useBomList();
@@ -74,7 +81,8 @@ export default function BomUpload() {
               <FileDropzone
                 file={file}
                 onFileSelected={setFile}
-                hint="Expected columns: Item Code, Item Description, Required Qty"
+                accept={BOM_ACCEPT}
+                hint="Excel, CSV or PDF — expected columns: Item Code, Item Description, Required Qty"
               />
               <Button variant="contained" onClick={handleUpload} disabled={uploadBom.isPending}>
                 {uploadBom.isPending ? "Uploading..." : "Upload & Run Check"}

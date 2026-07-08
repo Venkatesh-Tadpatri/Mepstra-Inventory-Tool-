@@ -26,6 +26,9 @@ from app.schemas.inventory import (
     ItemUpdate,
     LocationCreate,
     LocationOut,
+    PurchaseInvoiceRef,
+    PurchaseSummaryOut,
+    PurchaseVendorSummary,
     StockTransactionCreate,
     StockTransactionOut,
     UploadDocumentOut,
@@ -311,6 +314,106 @@ def list_upload_history(
         )
         for doc in docs
     ]
+
+
+@router.get("/purchases/summary", response_model=PurchaseSummaryOut)
+def get_purchase_summary(
+    start_date: str | None = None,
+    end_date: str | None = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    if start_date:
+        range_start = datetime.fromisoformat(start_date)
+    else:
+        today = datetime.utcnow()
+        range_start = datetime(today.year, today.month, 1)
+    if end_date:
+        range_end = datetime.fromisoformat(end_date) + timedelta(days=1)
+    elif range_start.month == 12:
+        range_end = datetime(range_start.year + 1, 1, 1)
+    else:
+        range_end = datetime(range_start.year, range_start.month + 1, 1)
+
+    rows = (
+        db.query(
+            StockTransaction.supplier,
+            StockTransaction.reference,
+            StockTransaction.qty,
+            StockTransaction.created_at,
+            Item.rate,
+        )
+        .join(Item, Item.id == StockTransaction.item_id)
+        .filter(
+            StockTransaction.type == TransactionType.IN,
+            StockTransaction.supplier.isnot(None),
+            StockTransaction.supplier != "",
+            StockTransaction.created_at >= range_start,
+            StockTransaction.created_at < range_end,
+        )
+        .all()
+    )
+
+    invoice_docs = (
+        db.query(UploadDocument)
+        .filter(
+            UploadDocument.doc_type == "INVOICE",
+            UploadDocument.vendor.isnot(None),
+            UploadDocument.vendor != "",
+            UploadDocument.uploaded_at >= range_start,
+            UploadDocument.uploaded_at < range_end,
+        )
+        .order_by(UploadDocument.uploaded_at.desc())
+        .all()
+    )
+    doc_map = {}
+    for doc in invoice_docs:
+        doc_map.setdefault(doc.vendor, []).append(
+            PurchaseInvoiceRef(
+                id=doc.id, file_name=doc.file_name, invoice_no=doc.invoice_no, uploaded_at=doc.uploaded_at
+            )
+        )
+
+    vendor_map = {}
+    invoice_keys = set()
+    total_amount = 0.0
+    total_qty = 0.0
+
+    for supplier, reference, qty, created_at, rate in rows:
+        amount = qty * rate
+        total_amount += amount
+        total_qty += qty
+        invoice_keys.add((supplier, reference))
+
+        vendor = vendor_map.setdefault(
+            supplier,
+            {"invoices": set(), "items_qty": 0.0, "total_amount": 0.0, "last_purchase_at": created_at},
+        )
+        vendor["invoices"].add(reference)
+        vendor["items_qty"] += qty
+        vendor["total_amount"] += amount
+        if created_at > vendor["last_purchase_at"]:
+            vendor["last_purchase_at"] = created_at
+
+    vendors = [
+        PurchaseVendorSummary(
+            vendor=supplier,
+            invoices_count=len(data["invoices"]),
+            items_qty=round(data["items_qty"], 2),
+            total_amount=round(data["total_amount"], 2),
+            last_purchase_at=data["last_purchase_at"],
+            invoices=doc_map.get(supplier, []),
+        )
+        for supplier, data in vendor_map.items()
+    ]
+    vendors.sort(key=lambda v: v.total_amount, reverse=True)
+
+    return PurchaseSummaryOut(
+        total_amount=round(total_amount, 2),
+        total_qty=round(total_qty, 2),
+        total_invoices=len(invoice_keys),
+        vendors=vendors,
+    )
 
 
 FILE_MEDIA_TYPES = {

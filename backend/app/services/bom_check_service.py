@@ -41,6 +41,7 @@ def run_bom_check(db: Session, bom_header: BomHeader, create_requisitions: bool 
                 rate=rate,
                 available_value=round(rate * available_qty, 2),
                 shortage_value=round(rate * shortage_qty, 2),
+                category=bom_item.category,
             )
         )
 

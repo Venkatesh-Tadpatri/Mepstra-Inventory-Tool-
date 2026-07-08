@@ -165,6 +165,21 @@ export function useUploadHistory({ period = "all", startDate = "", endDate = "" 
   });
 }
 
+export function usePurchaseSummary({ startDate = "", endDate = "" } = {}) {
+  return useQuery({
+    queryKey: ["purchase-summary", startDate, endDate],
+    queryFn: async () =>
+      (
+        await apiClient.get("/inventory/purchases/summary", {
+          params: {
+            ...(startDate ? { start_date: startDate } : {}),
+            ...(endDate ? { end_date: endDate } : {}),
+          },
+        })
+      ).data,
+  });
+}
+
 export async function viewUploadHistoryFile(id, fileName) {
   const response = await apiClient.get(`/inventory/items/upload-history/${id}/file`, {
     responseType: "blob",

@@ -8,6 +8,7 @@ import Button from "@mui/material/Button";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
+import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Alert from "@mui/material/Alert";
@@ -17,13 +18,17 @@ import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import { useQueryClient } from "@tanstack/react-query";
 
 import FileDropzone from "../../components/common/FileDropzone";
 import { useLocations, useParseInvoice, useConfirmInvoiceUpload } from "../../api/inventory";
+import { brand } from "../../theme";
 
 const PDF_ACCEPT = { "application/pdf": [".pdf"] };
 
 export default function InvoiceUploadPanel() {
+  const queryClient = useQueryClient();
   const { data: locations } = useLocations();
   const parseInvoice = useParseInvoice();
   const confirmUpload = useConfirmInvoiceUpload();
@@ -33,6 +38,16 @@ export default function InvoiceUploadPanel() {
   const [locationId, setLocationId] = useState("");
   const [error, setError] = useState("");
   const [snackbar, setSnackbar] = useState(null);
+
+  function handleRefresh() {
+    setFile(null);
+    setPreview(null);
+    setLocationId("");
+    setError("");
+    queryClient.invalidateQueries({ queryKey: ["items"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["upload-history"] });
+  }
 
   async function handleParse() {
     setError("");
@@ -51,6 +66,7 @@ export default function InvoiceUploadPanel() {
           qty: it.qty,
           rate: it.rate,
           brand: it.brand || "",
+          serial_numbers: it.serial_numbers || [],
         })),
       });
       setLocationId(locations?.[0]?.id || "");
@@ -111,11 +127,22 @@ export default function InvoiceUploadPanel() {
 
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" mb={3}>
-        Upload a purchase invoice (PDF) to auto-fetch part number, description, quantity, rate and
-        brand (if mentioned) — review the fetched items below, then upload them into Inventory
-        Master and add the quantities as stock received.
-      </Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2} mb={3}>
+        <Typography variant="body2" color="text.secondary">
+          Upload a purchase invoice (PDF) to auto-fetch part number, description, quantity, rate and
+          brand (if mentioned) — review the fetched items below, then upload them into Inventory
+          Master and add the quantities as stock received.
+        </Typography>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<RefreshIcon />}
+          onClick={handleRefresh}
+          sx={{ flexShrink: 0 }}
+        >
+          Refresh
+        </Button>
+      </Stack>
 
       <Paper sx={{ p: 3, mb: 3 }}>
         {error && (
@@ -186,76 +213,130 @@ export default function InvoiceUploadPanel() {
             Fetched materials — review and correct before uploading
           </Typography>
 
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Part Number</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell align="right">Qty</TableCell>
-                <TableCell align="right">Rate</TableCell>
-                <TableCell>Brand</TableCell>
-                <TableCell align="right">Action</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {preview.items.map((row, idx) => (
-                <TableRow key={idx} hover>
-                  <TableCell>
-                    <TextField
-                      size="small"
-                      variant="standard"
-                      value={row.part_number}
-                      onChange={(e) => updateRow(idx, "part_number", e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <TextField
-                      size="small"
-                      variant="standard"
-                      fullWidth
-                      value={row.description}
-                      onChange={(e) => updateRow(idx, "description", e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <TextField
-                      size="small"
-                      variant="standard"
-                      type="number"
-                      value={row.qty}
-                      onChange={(e) => updateRow(idx, "qty", e.target.value)}
-                      sx={{ width: 80 }}
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <TextField
-                      size="small"
-                      variant="standard"
-                      type="number"
-                      value={row.rate}
-                      onChange={(e) => updateRow(idx, "rate", e.target.value)}
-                      sx={{ width: 90 }}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <TextField
-                      size="small"
-                      variant="standard"
-                      placeholder="-"
-                      value={row.brand}
-                      onChange={(e) => updateRow(idx, "brand", e.target.value)}
-                      sx={{ width: 110 }}
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton size="small" onClick={() => removeRow(idx)} title="Remove">
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
-                  </TableCell>
+          <TableContainer sx={{ borderRadius: 2, border: "1px solid rgba(13,27,76,0.08)" }}>
+            <Table>
+              <TableHead>
+                <TableRow
+                  sx={{
+                    "& th": {
+                      bgcolor: brand.navy,
+                      color: "#fff",
+                      fontWeight: 700,
+                      fontSize: 12.5,
+                      letterSpacing: 0.4,
+                      textTransform: "uppercase",
+                      border: "none",
+                      whiteSpace: "nowrap",
+                    },
+                  }}
+                >
+                  <TableCell sx={{ width: 56 }}>Sl. No.</TableCell>
+                  <TableCell sx={{ minWidth: 160 }}>Part Number</TableCell>
+                  <TableCell sx={{ minWidth: 220 }}>Description</TableCell>
+                  <TableCell align="right">Qty</TableCell>
+                  <TableCell align="right">Rate</TableCell>
+                  <TableCell>Brand</TableCell>
+                  <TableCell sx={{ minWidth: 180 }}>Serial Nos.</TableCell>
+                  <TableCell align="right">Action</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {preview.items.map((row, idx) => (
+                  <TableRow
+                    key={idx}
+                    hover
+                    sx={{
+                      bgcolor: idx % 2 === 0 ? "transparent" : "rgba(13,27,76,0.025)",
+                      "& td": { verticalAlign: "top", py: 1.75, borderColor: "rgba(13,27,76,0.08)" },
+                    }}
+                  >
+                    <TableCell sx={{ pt: 2.25 }}>{idx + 1}</TableCell>
+                    <TableCell>
+                      <TextField
+                        size="small"
+                        variant="standard"
+                        fullWidth
+                        multiline
+                        value={row.part_number}
+                        onChange={(e) => updateRow(idx, "part_number", e.target.value)}
+                        InputProps={{ disableUnderline: true }}
+                        sx={{ "& .MuiInputBase-input": { color: brand.blue, fontWeight: 700 } }}
+                      />
+                      {row.serial_numbers?.length > 0 && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ whiteSpace: "pre-wrap", maxWidth: 180, display: "block", lineHeight: 1.8, mt: 0.5 }}
+                        >
+                          {row.serial_numbers.join(", ")}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <TextField
+                        size="small"
+                        variant="standard"
+                        fullWidth
+                        multiline
+                        value={row.description}
+                        onChange={(e) => updateRow(idx, "description", e.target.value)}
+                        InputProps={{ disableUnderline: true }}
+                        sx={{ "& .MuiInputBase-root": { lineHeight: 1.6 } }}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <TextField
+                        size="small"
+                        variant="standard"
+                        type="number"
+                        value={row.qty}
+                        onChange={(e) => updateRow(idx, "qty", e.target.value)}
+                        sx={{ width: 80 }}
+                        InputProps={{ disableUnderline: true }}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <TextField
+                        size="small"
+                        variant="standard"
+                        type="number"
+                        value={row.rate}
+                        onChange={(e) => updateRow(idx, "rate", e.target.value)}
+                        sx={{ width: 90 }}
+                        InputProps={{ disableUnderline: true }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ minWidth: 130 }}>
+                      <TextField
+                        size="small"
+                        variant="standard"
+                        fullWidth
+                        multiline
+                        placeholder="-"
+                        value={row.brand}
+                        onChange={(e) => updateRow(idx, "brand", e.target.value)}
+                        InputProps={{ disableUnderline: true }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ whiteSpace: "pre-wrap", maxWidth: 180, display: "block", lineHeight: 1.8 }}
+                      >
+                        {row.serial_numbers?.length ? row.serial_numbers.join(", ") : "—"}
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right" sx={{ pt: 1.5 }}>
+                      <IconButton size="small" onClick={() => removeRow(idx)} title="Remove">
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
 
           <Button
             variant="contained"

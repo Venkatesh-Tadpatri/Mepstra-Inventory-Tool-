@@ -137,3 +137,26 @@ class StockTransactionOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class PurchaseInvoiceRef(BaseModel):
+    id: int
+    file_name: str
+    invoice_no: Optional[str] = None
+    uploaded_at: datetime
+
+
+class PurchaseVendorSummary(BaseModel):
+    vendor: str
+    invoices_count: int
+    items_qty: float
+    total_amount: float
+    last_purchase_at: datetime
+    invoices: list[PurchaseInvoiceRef] = []
+
+
+class PurchaseSummaryOut(BaseModel):
+    total_amount: float
+    total_qty: float
+    total_invoices: int
+    vendors: list[PurchaseVendorSummary]

@@ -20,6 +20,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 
 import { useItems } from "../../api/inventory";
+import { useProjectBomItems } from "../../api/bom";
 import { useCreateProject, useProjectSummary, useProjects, useUpdateAllocation } from "../../api/projects";
 
 const emptyLine = () => ({ item_id: "", qty_allocated: "", fromSummary: false });
@@ -35,19 +36,28 @@ export default function ProjectAllocation() {
   const [allocationDate, setAllocationDate] = useState(new Date().toISOString().slice(0, 10));
   const [lines, setLines] = useState([emptyLine()]);
   const [message, setMessage] = useState(null);
+  const [prefilledFromBom, setPrefilledFromBom] = useState(false);
 
   const { data: summary, isLoading: summaryLoading } = useProjectSummary(projectId);
+  const selectedProject = projects?.find((p) => p.id === projectId);
+  const hasAllocations = Boolean(summary && summary.length > 0);
+  const shouldLoadBom = Boolean(projectId) && !summaryLoading && !hasAllocations;
+  const { data: bomCheck, isLoading: bomLoading } = useProjectBomItems(
+    shouldLoadBom ? selectedProject?.name : ""
+  );
   const lastLoadedProjectId = useRef(null);
 
   useEffect(() => {
     if (!projectId) {
       lastLoadedProjectId.current = null;
       setLines([emptyLine()]);
+      setPrefilledFromBom(false);
       return;
     }
     if (lastLoadedProjectId.current === projectId || summaryLoading) return;
-    lastLoadedProjectId.current = projectId;
-    if (summary && summary.length > 0) {
+
+    if (hasAllocations) {
+      lastLoadedProjectId.current = projectId;
       setLines(
         summary.map((s) => ({
           item_id: s.item_id,
@@ -55,13 +65,33 @@ export default function ProjectAllocation() {
           fromSummary: true,
         }))
       );
+      setPrefilledFromBom(false);
+      setMessage(null);
+      return;
+    }
+
+    // No stock allocated yet — wait for the project's BOM lookup before deciding what to show.
+    if (bomLoading) return;
+    lastLoadedProjectId.current = projectId;
+
+    const bomLines = (bomCheck?.rows || [])
+      .map((row) => {
+        const item = items?.find((i) => i.item_code === row.item_code);
+        if (!item) return null;
+        const qty = Math.min(row.required_qty, row.available_qty);
+        return { item_id: item.id, qty_allocated: qty > 0 ? String(qty) : "", fromSummary: false };
+      })
+      .filter(Boolean);
+
+    if (bomLines.length > 0) {
+      setLines(bomLines);
+      setPrefilledFromBom(true);
     } else {
       setLines([emptyLine()]);
+      setPrefilledFromBom(false);
     }
     setMessage(null);
-  }, [projectId, summary, summaryLoading]);
-
-  const selectedProject = projects?.find((p) => p.id === projectId);
+  }, [projectId, summary, summaryLoading, hasAllocations, bomCheck, bomLoading, items]);
 
   function addLine() {
     setLines((l) => [...l, emptyLine()]);
@@ -192,12 +222,14 @@ export default function ProjectAllocation() {
               color="primary"
               sx={{ fontWeight: 700 }}
             />
-            {summaryLoading ? (
+            {summaryLoading || bomLoading ? (
               <CircularProgress size={18} />
             ) : (
               <Typography variant="body2" color="text.secondary">
                 {summary?.length
                   ? `${summary.length} item${summary.length === 1 ? "" : "s"} currently allocated — edit quantities below, or set an item to 0 to fully return it to stock.`
+                  : prefilledFromBom
+                  ? "No stock allocated yet — pre-filled from this project's BOM. Review the quantities below before allocating."
                   : "No stock allocated to this project yet — add items below."}
               </Typography>
             )}

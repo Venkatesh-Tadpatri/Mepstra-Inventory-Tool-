@@ -45,7 +45,11 @@ export default function FileDropzone({
     >
       <input {...getInputProps()} />
       <UploadFileIcon sx={{ fontSize: 40, color: brand.blue, mb: 1 }} />
-      <Typography variant="body1" fontWeight={600}>
+      <Typography
+        variant="body1"
+        fontWeight={600}
+        sx={{ wordBreak: "break-word", overflowWrap: "break-word", px: 1 }}
+      >
         {file ? file.name : label}
       </Typography>
       <Typography variant="caption" color="text.secondary">

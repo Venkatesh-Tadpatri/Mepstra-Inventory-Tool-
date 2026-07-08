@@ -20,6 +20,7 @@ import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import GridOnIcon from "@mui/icons-material/GridOn";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import { useState } from "react";
 
 import { useUploadHistory, viewUploadHistoryFile } from "../../api/inventory";
@@ -76,7 +77,7 @@ export default function UploadHistoryTable() {
   const usingDateRange = Boolean(startDate || endDate);
   const monthYearRange = year === "all" ? {} : getMonthRange(year, month);
   const effectiveRange = usingDateRange ? { startDate, endDate } : monthYearRange;
-  const { data: history, isLoading } = useUploadHistory(effectiveRange);
+  const { data: history, isLoading, isFetching, refetch } = useUploadHistory(effectiveRange);
 
   function clearDateRange() {
     setStartDate("");
@@ -86,9 +87,27 @@ export default function UploadHistoryTable() {
   return (
     <Paper sx={{ p: 3, mt: 3, overflow: "hidden" }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2.5} flexWrap="wrap" gap={2}>
-        <Typography variant="subtitle1" fontWeight={700}>
-          Upload History
-        </Typography>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography variant="subtitle1" fontWeight={700}>
+            Upload History
+          </Typography>
+          <Tooltip title="Refresh">
+            <span>
+              <IconButton
+                size="small"
+                onClick={() => refetch()}
+                disabled={isFetching}
+                sx={{
+                  bgcolor: "rgba(47,111,237,0.08)",
+                  color: brand.blue,
+                  "&:hover": { bgcolor: brand.blue, color: "#fff" },
+                }}
+              >
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Stack>
         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
           <TextField
             select

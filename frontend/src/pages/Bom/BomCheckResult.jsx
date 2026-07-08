@@ -10,6 +10,7 @@ import Alert from "@mui/material/Alert";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
+import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -33,6 +34,22 @@ import { brand } from "../../theme";
 
 function formatCurrency(value) {
   return `₹${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function groupRowsByCategory(rows) {
+  const out = [];
+  let lastCategory;
+  let counter = 0;
+  for (const row of rows || []) {
+    const category = row.category || null;
+    if (category && category !== lastCategory) {
+      out.push({ type: "category", key: `cat-${counter}-${category}`, label: category });
+    }
+    lastCategory = category;
+    counter += 1;
+    out.push({ type: "row", key: `${row.item_code}-${counter}`, slNo: counter, row });
+  }
+  return out;
 }
 
 export default function BomCheckResult() {
@@ -146,53 +163,101 @@ export default function BomCheckResult() {
             </Alert>
           )}
 
-          <Paper sx={{ p: 2 }}>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Item Code</TableCell>
-                  <TableCell>Item Description</TableCell>
-                  <TableCell align="right">Required Qty</TableCell>
-                  <TableCell align="right">Available Qty</TableCell>
-                  <TableCell align="right">Rate</TableCell>
-                  <TableCell align="right">Stock Value</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Shortage Qty</TableCell>
-                  <TableCell align="right">Amount to Buy</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {result?.rows.map((row) => (
+          <Paper sx={{ p: 2, overflow: "hidden" }}>
+            <TableContainer sx={{ borderRadius: 2, border: "1px solid rgba(13,27,76,0.08)" }}>
+              <Table>
+                <TableHead>
                   <TableRow
-                    key={row.item_code}
-                    hover
-                    sx={row.shortage_qty > 0 ? { bgcolor: "rgba(229,57,53,0.04)" } : undefined}
+                    sx={{
+                      "& th": {
+                        bgcolor: brand.navy,
+                        color: "#fff",
+                        fontWeight: 700,
+                        fontSize: 12.5,
+                        letterSpacing: 0.4,
+                        textTransform: "uppercase",
+                        border: "none",
+                        whiteSpace: "nowrap",
+                      },
+                    }}
                   >
-                    <TableCell>{row.item_code}</TableCell>
-                    <TableCell>{row.description}</TableCell>
-                    <TableCell align="right">{row.required_qty}</TableCell>
-                    <TableCell align="right">{row.available_qty}</TableCell>
-                    <TableCell align="right">{formatCurrency(row.rate)}</TableCell>
-                    <TableCell align="right">{formatCurrency(row.available_value)}</TableCell>
-                    <TableCell>
-                      <StatusChip status={row.status} />
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{ color: row.shortage_qty > 0 ? brand.red : "inherit", fontWeight: 700 }}
-                    >
-                      {row.shortage_qty}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{ color: row.shortage_value > 0 ? brand.red : "inherit", fontWeight: 700 }}
-                    >
-                      {row.shortage_value > 0 ? formatCurrency(row.shortage_value) : "-"}
-                    </TableCell>
+                    <TableCell sx={{ width: 56 }}>Sl. No.</TableCell>
+                    <TableCell>Item Code</TableCell>
+                    <TableCell>Item Description</TableCell>
+                    <TableCell align="right">Required Qty</TableCell>
+                    <TableCell align="right">Available Qty</TableCell>
+                    <TableCell align="right">Rate</TableCell>
+                    <TableCell align="right">Stock Value</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell align="right">Shortage Qty</TableCell>
+                    <TableCell align="right">Amount to Buy</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {groupRowsByCategory(result?.rows).map((entry) =>
+                    entry.type === "category" ? (
+                      <TableRow key={entry.key}>
+                        <TableCell
+                          colSpan={10}
+                          sx={{
+                            bgcolor: "rgba(13,27,76,0.07)",
+                            color: brand.navy,
+                            fontWeight: 700,
+                            fontSize: 13,
+                            textTransform: "uppercase",
+                            letterSpacing: 0.4,
+                            borderColor: "rgba(13,27,76,0.08)",
+                          }}
+                        >
+                          {entry.label}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      <TableRow
+                        key={entry.key}
+                        hover
+                        sx={{
+                          bgcolor:
+                            entry.row.shortage_qty > 0
+                              ? "rgba(229,57,53,0.04)"
+                              : entry.slNo % 2 === 0
+                              ? "rgba(13,27,76,0.025)"
+                              : "transparent",
+                          "& td": { borderColor: "rgba(13,27,76,0.06)" },
+                        }}
+                      >
+                        <TableCell>{entry.slNo}</TableCell>
+                        <TableCell>
+                          <Typography variant="body2" fontWeight={700} sx={{ color: brand.blue }}>
+                            {entry.row.item_code}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>{entry.row.description}</TableCell>
+                        <TableCell align="right">{entry.row.required_qty}</TableCell>
+                        <TableCell align="right">{entry.row.available_qty}</TableCell>
+                        <TableCell align="right">{formatCurrency(entry.row.rate)}</TableCell>
+                        <TableCell align="right">{formatCurrency(entry.row.available_value)}</TableCell>
+                        <TableCell>
+                          <StatusChip status={entry.row.status} />
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{ color: entry.row.shortage_qty > 0 ? brand.red : "inherit", fontWeight: 700 }}
+                        >
+                          {entry.row.shortage_qty}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{ color: entry.row.shortage_value > 0 ? brand.red : "inherit", fontWeight: 700 }}
+                        >
+                          {entry.row.shortage_value > 0 ? formatCurrency(entry.row.shortage_value) : "-"}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </Paper>
 
           <Typography variant="caption" color="text.secondary" display="block" mt={2}>

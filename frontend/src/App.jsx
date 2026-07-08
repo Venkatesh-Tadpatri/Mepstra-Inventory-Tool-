@@ -9,6 +9,7 @@ import Dashboard from "./pages/Dashboard";
 import InventoryList from "./pages/Inventory/InventoryList";
 import StockTransactions from "./pages/Inventory/StockTransactions";
 import UploadInvoice from "./pages/Inventory/UploadInvoice";
+import PurchaseSummary from "./pages/Inventory/PurchaseSummary";
 import BomUpload from "./pages/Bom/BomUpload";
 import BomCheckResult from "./pages/Bom/BomCheckResult";
 import PurchaseRecommendations from "./pages/Purchase/PurchaseRecommendations";
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="inventory" element={<InventoryList />} />
         <Route path="inventory/transactions" element={<StockTransactions />} />
         <Route path="inventory/upload-invoice" element={<UploadInvoice />} />
+        <Route path="inventory/purchase-summary" element={<PurchaseSummary />} />
         <Route path="bom" element={<BomUpload />} />
         <Route path="bom/:bomId" element={<BomCheckResult />} />
         <Route path="purchase" element={<PurchaseRecommendations />} />

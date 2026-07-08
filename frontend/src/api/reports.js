@@ -1,8 +1,7 @@
 import apiClient from "./client";
 
-export async function downloadReport(path, filename) {
-  const response = await apiClient.get(path, { responseType: "blob" });
-  const url = window.URL.createObjectURL(new Blob([response.data]));
+function saveBlob(data, filename) {
+  const url = window.URL.createObjectURL(new Blob([data]));
   const link = document.createElement("a");
   link.href = url;
   link.setAttribute("download", filename);
@@ -10,4 +9,14 @@ export async function downloadReport(path, filename) {
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+}
+
+export async function downloadReport(path, filename) {
+  const response = await apiClient.get(path, { responseType: "blob" });
+  saveBlob(response.data, filename);
+}
+
+export async function downloadReportWithBody(path, filename, payload) {
+  const response = await apiClient.post(path, payload, { responseType: "blob" });
+  saveBlob(response.data, filename);
 }

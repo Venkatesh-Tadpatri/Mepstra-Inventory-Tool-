@@ -8,6 +8,7 @@ class BomItemOut(BaseModel):
     item_code: str
     description: Optional[str] = None
     required_qty: float
+    category: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -34,6 +35,7 @@ class BomCheckRow(BaseModel):
     rate: float
     available_value: float
     shortage_value: float
+    category: Optional[str] = None
 
 
 class BomCheckSummary(BaseModel):

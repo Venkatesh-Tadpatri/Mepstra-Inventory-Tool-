@@ -14,6 +14,7 @@ import GroupIcon from "@mui/icons-material/Group";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import DownloadIcon from "@mui/icons-material/Download";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import StorefrontIcon from "@mui/icons-material/Storefront";
 
 import { useAuth } from "../../context/AuthContext";
 
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { label: "Dashboard", icon: <DashboardIcon />, to: "/", roles: null },
   { label: "Inventory", icon: <Inventory2Icon />, to: "/inventory", roles: null },
   { label: "Upload Inventory", icon: <ReceiptLongIcon />, to: "/inventory/upload-invoice", roles: null },
+  { label: "Purchase Summary", icon: <StorefrontIcon />, to: "/inventory/purchase-summary", roles: null },
   { label: "BOM Check", icon: <FactCheckIcon />, to: "/bom", roles: null },
   { label: "Purchase", icon: <ShoppingCartIcon />, to: "/purchase", roles: null },
   { label: "Allocate Stock", icon: <AccountTreeIcon />, to: "/projects", roles: null },

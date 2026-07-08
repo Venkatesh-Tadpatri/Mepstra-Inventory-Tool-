@@ -24,6 +24,17 @@ export function useUploadBom() {
   });
 }
 
+export function useProjectBomItems(projectName) {
+  return useQuery({
+    queryKey: ["bom-latest-for-project", projectName],
+    queryFn: async () =>
+      (await apiClient.get("/bom/latest-for-project", { params: { project_name: projectName } })).data,
+    enabled: Boolean(projectName),
+    retry: false,
+    throwOnError: false,
+  });
+}
+
 export function useRunBomCheck() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -24,7 +24,8 @@ class BomItem(Base):
     id = Column(Integer, primary_key=True, index=True)
     bom_header_id = Column(Integer, ForeignKey("bom_headers.id"), nullable=False)
     item_code = Column(String(80), nullable=False)
-    description = Column(String(255), nullable=True)
+    description = Column(String(1000), nullable=True)
     required_qty = Column(Float, nullable=False)
+    category = Column(String(200), nullable=True)
 
     bom_header = relationship("BomHeader", back_populates="items")
