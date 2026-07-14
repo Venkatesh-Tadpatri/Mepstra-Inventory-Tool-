@@ -13,10 +13,17 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Alert from "@mui/material/Alert";
 import Stack from "@mui/material/Stack";
+import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
+import Dialog from "@mui/material/Dialog";
+import DialogTitle from "@mui/material/DialogTitle";
+import DialogContent from "@mui/material/DialogContent";
+import DialogActions from "@mui/material/DialogActions";
 import DownloadIcon from "@mui/icons-material/Download";
+import DeleteIcon from "@mui/icons-material/Delete";
 
 import FileDropzone from "../../components/common/FileDropzone";
-import { downloadBomTemplate, useBomList, useUploadBom } from "../../api/bom";
+import { downloadBomTemplate, useBomList, useDeleteBom, useUploadBom } from "../../api/bom";
 
 const BOM_ACCEPT = {
   "text/csv": [".csv"],
@@ -29,10 +36,17 @@ export default function BomUpload() {
   const navigate = useNavigate();
   const { data: boms, isLoading } = useBomList();
   const uploadBom = useUploadBom();
+  const deleteBom = useDeleteBom();
 
   const [projectName, setProjectName] = useState("");
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  async function handleConfirmDelete() {
+    await deleteBom.mutateAsync(deleteTarget.id);
+    setDeleteTarget(null);
+  }
 
   async function handleUpload() {
     setError("");
@@ -119,9 +133,16 @@ export default function BomUpload() {
                     <TableCell>{bom.file_name}</TableCell>
                     <TableCell>{new Date(bom.uploaded_at).toLocaleString()}</TableCell>
                     <TableCell align="right">
-                      <Button size="small" onClick={() => navigate(`/bom/${bom.id}`)}>
-                        View Check
-                      </Button>
+                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        <Button size="small" onClick={() => navigate(`/bom/${bom.id}`)}>
+                          View Check
+                        </Button>
+                        <Tooltip title="Delete">
+                          <IconButton size="small" onClick={() => setDeleteTarget(bom)}>
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -130,6 +151,22 @@ export default function BomUpload() {
           </Paper>
         </Grid>
       </Grid>
+
+      <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)}>
+        <DialogTitle>Delete BOM?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            This will permanently delete the BOM for <b>{deleteTarget?.project_name}</b> ({deleteTarget?.file_name})
+            and its uploaded items. This cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
+          <Button color="error" variant="contained" disabled={deleteBom.isPending} onClick={handleConfirmDelete}>
+            {deleteBom.isPending ? "Deleting..." : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

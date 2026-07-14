@@ -5,14 +5,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.db.base import Base
+from app.db.schema_compat import ensure_erp_schema
 from app.db.session import engine
-from app.routers import auth, bom, dashboard, inventory, projects, purchase, reports, users
+from app.routers import auth, bom, dashboard, inventory, local_purchase, projects, purchase, reports, users
 from app.services.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_erp_schema()
     start_scheduler()
     yield
     stop_scheduler()
@@ -36,6 +38,7 @@ app.include_router(purchase.router)
 app.include_router(projects.router)
 app.include_router(dashboard.router)
 app.include_router(reports.router)
+app.include_router(local_purchase.router)
 
 
 @app.get("/api/health")

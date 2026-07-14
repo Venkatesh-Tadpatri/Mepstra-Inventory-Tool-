@@ -14,12 +14,15 @@ import Tooltip from "@mui/material/Tooltip";
 import Alert from "@mui/material/Alert";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
+import Snackbar from "@mui/material/Snackbar";
 import HistoryIcon from "@mui/icons-material/History";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
+import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 
-import { useItems } from "../../api/inventory";
+import BarcodeScannerDialog from "../../components/common/BarcodeScannerDialog";
+import { useItems, useLookupItemByCode } from "../../api/inventory";
 import { useProjectBomItems } from "../../api/bom";
 import { useCreateProject, useProjectSummary, useProjects, useUpdateAllocation } from "../../api/projects";
 
@@ -30,8 +33,11 @@ export default function ProjectAllocation() {
   const { data: items } = useItems();
   const createProject = useCreateProject();
   const updateAllocation = useUpdateAllocation();
+  const lookupItemByCode = useLookupItemByCode();
 
   const [newProjectName, setNewProjectName] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanError, setScanError] = useState("");
   const [projectId, setProjectId] = useState("");
   const [allocationDate, setAllocationDate] = useState(new Date().toISOString().slice(0, 10));
   const [lines, setLines] = useState([emptyLine()]);
@@ -146,6 +152,25 @@ export default function ProjectAllocation() {
       setLines(keptLines.length > 0 ? keptLines : [emptyLine()]);
     } catch (err) {
       setMessage({ type: "error", text: err.response?.data?.detail || "Allocation update failed." });
+    }
+  }
+
+  async function handleScanDetected(code) {
+    setScannerOpen(false);
+    try {
+      const item = await lookupItemByCode.mutateAsync(code);
+      setLines((l) => {
+        const lastIdx = l.length - 1;
+        const last = l[lastIdx];
+        if (last && !last.item_id && !last.fromSummary) {
+          const next = [...l];
+          next[lastIdx] = { ...next[lastIdx], item_id: item.id };
+          return next;
+        }
+        return [...l, { item_id: item.id, qty_allocated: "", fromSummary: false }];
+      });
+    } catch (e) {
+      setScanError(`No item found for scanned code "${code}".`);
     }
   }
 
@@ -273,9 +298,14 @@ export default function ProjectAllocation() {
             </Stack>
           ))}
         </Stack>
-        <Button startIcon={<AddIcon />} onClick={addLine} sx={{ mt: 1 }}>
-          Add Line
-        </Button>
+        <Stack direction="row" spacing={1} mt={1}>
+          <Button startIcon={<AddIcon />} onClick={addLine}>
+            Add Line
+          </Button>
+          <Button startIcon={<QrCodeScannerIcon />} variant="outlined" onClick={() => setScannerOpen(true)}>
+            Scan to Add Item
+          </Button>
+        </Stack>
 
         <Stack direction="row" justifyContent="space-between" alignItems="center" mt={3}>
           <Typography variant="body2" color="text.secondary">
@@ -291,6 +321,19 @@ export default function ProjectAllocation() {
           </Button>
         </Stack>
       </Paper>
+
+      <BarcodeScannerDialog
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={handleScanDetected}
+        title="Scan Item to Add"
+      />
+
+      <Snackbar open={Boolean(scanError)} autoHideDuration={4000} onClose={() => setScanError("")}>
+        <Alert severity="warning" onClose={() => setScanError("")}>
+          {scanError}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

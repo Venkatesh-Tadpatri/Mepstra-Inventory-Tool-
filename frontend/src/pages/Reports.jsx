@@ -91,12 +91,28 @@ export default function Reports() {
   const [monthInput, setMonthInput] = useState("");
   const [yearInput, setYearInput] = useState("");
   const [projectNameInput, setProjectNameInput] = useState("");
-  const [filters, setFilters] = useState({ month: "", year: "", projectName: "" });
+  const [startDateInput, setStartDateInput] = useState("");
+  const [endDateInput, setEndDateInput] = useState("");
+  const [filters, setFilters] = useState({ month: "", year: "", projectName: "", startDate: "", endDate: "" });
+
+  const usingDateRange = Boolean(startDateInput || endDateInput);
 
   const { data: bomReports, isLoading: bomReportsLoading } = useBomReports(filters);
 
   function handleSearch() {
-    setFilters({ month: monthInput, year: yearInput, projectName: projectNameInput });
+    setFilters({
+      month: usingDateRange ? "" : monthInput,
+      year: usingDateRange ? "" : yearInput,
+      projectName: projectNameInput,
+      startDate: startDateInput,
+      endDate: endDateInput,
+    });
+  }
+
+  function clearDateRange() {
+    setStartDateInput("");
+    setEndDateInput("");
+    setFilters((f) => ({ ...f, startDate: "", endDate: "" }));
   }
 
   return (
@@ -171,12 +187,13 @@ export default function Reports() {
       </Typography>
 
       <Paper sx={{ p: 2, mb: 2 }}>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }}>
+        <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap>
           <TextField
             select
             label="Month"
             size="small"
             value={monthInput}
+            disabled={usingDateRange}
             onChange={(e) => setMonthInput(e.target.value)}
             sx={{ minWidth: 160 }}
           >
@@ -193,6 +210,7 @@ export default function Reports() {
             label="Year"
             size="small"
             value={yearInput}
+            disabled={usingDateRange}
             onChange={(e) => setYearInput(e.target.value)}
             sx={{ minWidth: 140 }}
           >
@@ -203,6 +221,32 @@ export default function Reports() {
               </MenuItem>
             ))}
           </TextField>
+
+          <TextField
+            label="From"
+            type="date"
+            size="small"
+            value={startDateInput}
+            onChange={(e) => setStartDateInput(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            sx={{ minWidth: 160 }}
+          />
+
+          <TextField
+            label="To"
+            type="date"
+            size="small"
+            value={endDateInput}
+            onChange={(e) => setEndDateInput(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            sx={{ minWidth: 160 }}
+          />
+
+          {usingDateRange && (
+            <Button size="small" onClick={clearDateRange}>
+              Clear Dates
+            </Button>
+          )}
 
           <TextField
             label="Project Name"

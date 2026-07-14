@@ -23,6 +23,7 @@ class PurchaseRequisition(Base):
     to_purchase_qty = Column(Float, nullable=False)
     status = Column(Enum(RequisitionStatus), nullable=False, default=RequisitionStatus.OPEN)
     source_bom_header_id = Column(Integer, ForeignKey("bom_headers.id"), nullable=True)
+    selected_vendor = Column(String(150), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     item = relationship("Item")
@@ -61,3 +62,24 @@ class PurchaseOrderItem(Base):
 
     purchase_order = relationship("PurchaseOrder", back_populates="items")
     item = relationship("Item")
+
+
+class Vendor(Base):
+    __tablename__ = "vendors"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(200), unique=True, nullable=False)
+    location = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    materials = relationship("VendorMaterial", back_populates="vendor", cascade="all, delete-orphan")
+
+
+class VendorMaterial(Base):
+    __tablename__ = "vendor_materials"
+
+    id = Column(Integer, primary_key=True, index=True)
+    vendor_id = Column(Integer, ForeignKey("vendors.id"), nullable=False)
+    material_name = Column(String(200), nullable=False)
+
+    vendor = relationship("Vendor", back_populates="materials")

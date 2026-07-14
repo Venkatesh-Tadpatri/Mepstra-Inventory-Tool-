@@ -68,6 +68,10 @@ function getMonthRange(year, month) {
   };
 }
 
+function formatINR(value) {
+  return `Rs. ${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
 export default function UploadHistoryTable() {
   const [year, setYear] = useState(String(CURRENT_YEAR));
   const [month, setMonth] = useState(CURRENT_MONTH);
@@ -187,6 +191,9 @@ export default function UploadHistoryTable() {
               <TableCell>File Name</TableCell>
               <TableCell>Type</TableCell>
               <TableCell>Vendor / Company</TableCell>
+              <TableCell>Invoice / PO</TableCell>
+              <TableCell>Payment</TableCell>
+              <TableCell align="right">Outstanding</TableCell>
               <TableCell align="right">Items</TableCell>
               <TableCell>Uploaded By</TableCell>
               <TableCell>Date &amp; Time</TableCell>
@@ -196,7 +203,7 @@ export default function UploadHistoryTable() {
           <TableBody>
             {!isLoading && !history?.length && (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                <TableCell colSpan={10} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   No documents uploaded for this period.
                 </TableCell>
               </TableRow>
@@ -247,6 +254,22 @@ export default function UploadHistoryTable() {
                     </Typography>
                   )}
                 </TableCell>
+                <TableCell>
+                  <Typography variant="body2" fontWeight={600}>
+                    {doc.invoice_no || "-"}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {[doc.invoice_date, doc.po_number].filter(Boolean).join(" / ") || ""}
+                  </Typography>
+                </TableCell>
+                <TableCell>
+                  <Chip
+                    size="small"
+                    label={doc.payment_status || "-"}
+                    color={doc.payment_status === "PAID" ? "success" : doc.payment_status === "PARTIAL" ? "warning" : "default"}
+                  />
+                </TableCell>
+                <TableCell align="right">{formatINR(doc.outstanding_amount)}</TableCell>
                 <TableCell align="right">
                   <Tooltip title={`${doc.created_count} new, ${doc.updated_count} updated`}>
                     <Chip

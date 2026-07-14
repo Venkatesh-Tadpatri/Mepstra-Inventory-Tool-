@@ -1,5 +1,6 @@
 import io
 import re
+from datetime import datetime
 from typing import Dict, List, Optional
 
 import pdfplumber
@@ -104,12 +105,26 @@ def _clean_part(raw: str) -> str:
     return re.sub(r"^\d+\s+", "", raw.strip()).strip()
 
 
+_TRAILING_COLUMN_LABEL_RE = re.compile(
+    r"\s+(Invoice\s*No\.?|Invoice\s*Date|Due\s*Date|P\.?O\.?\s*No\.?|PO\s*Date|E-?way\s*Bill\s*No\.?)\b.*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_trailing_column_labels(text: str) -> str:
+    """Some invoices lay an Invoice No./Date/Due Date table beside the vendor's letterhead
+    on the same visual row; pdfplumber's text extraction can merge both columns onto one
+    line (e.g. "VENDOR NAME Invoice No. Invoice Date Due Date"). Trim that off."""
+    return _TRAILING_COLUMN_LABEL_RE.sub("", text).strip()
+
+
 def _extract_vendor(first_page_text: str) -> Optional[str]:
     skip_starts = (
         "shop", "gstin", "udyam", "tax invoice", "#", "invoice",
         "plot", "pan", "mobile", "address", "bill", "ship",
         "s.no", "item", "qty", "rate", "amount", "hsn",
         "viswaautomation", "www.", "neotechenergies",
+        "original for", "duplicate for", "triplicate for", "estimate",
     )
     for line in first_page_text.splitlines():
         line = line.strip()
@@ -126,8 +141,76 @@ def _extract_vendor(first_page_text: str) -> Optional[str]:
         cap = sum(1 for w in words if w and w[0].isupper())
         if cap < max(1, len(words) // 2):
             continue
-        return line
+        return _strip_trailing_column_labels(line)
     return None
+
+
+_LOCATION_STOP_PREFIXES = (
+    "gstin", "udyam", "pan", "mobile", "phone", "tel", "invoice", "bill to", "ship to",
+    "s.no", "item", "qty", "rate", "amount", "hsn", "www.", "tax invoice", "e-way",
+    "po date", "due date", "original for", "#", "place of supply",
+)
+
+
+def _is_location_stop(line: str) -> bool:
+    low = line.strip().lower()
+    return (not low) or any(low.startswith(p) for p in _LOCATION_STOP_PREFIXES) or "@" in low
+
+
+def _extract_vendor_location(page, vendor_line: Optional[str]) -> Optional[str]:
+    """The vendor's letterhead address, which on Indian GST tax invoices sits on the
+    lines directly under the vendor name, ending once GSTIN/PAN/Mobile/the item table
+    header shows up.
+
+    Many of these invoices put an Invoice No./Date/Due Date table beside the address
+    on the same visual rows, and pdfplumber's plain text extraction merges both columns
+    onto one line (e.g. "PLOT NO 661, ... VI/SL/26-27/328 25/06/2026 25/07/2026"), so a
+    text-only line scan can't cleanly separate them. This works from word x/y positions
+    instead, and only keeps words left of where the vendor name's line started - i.e.
+    the address column - discarding whatever sits in a column to its right."""
+    if not vendor_line:
+        return None
+    try:
+        words = page.extract_words(x_tolerance=3, y_tolerance=3)
+    except Exception:
+        return None
+    if not words:
+        return None
+
+    words_sorted = sorted(words, key=lambda w: w["top"])
+    lines: List[tuple] = []
+    for w in words_sorted:
+        if lines and (w["top"] - lines[-1][0]) < 6:
+            lines[-1][1].append(w)
+        else:
+            lines.append([w["top"], [w]])
+
+    vendor_first_word = vendor_line.split()[0] if vendor_line.split() else None
+    if not vendor_first_word:
+        return None
+
+    vendor_idx = None
+    vendor_left_x = None
+    for i, (_, ws) in enumerate(lines):
+        line_text = " ".join(w["text"] for w in sorted(ws, key=lambda w: w["x0"]))
+        if vendor_line in line_text or vendor_first_word in [w["text"] for w in ws]:
+            vendor_idx = i
+            vendor_left_x = min(w["x0"] for w in ws)
+            break
+    if vendor_idx is None:
+        return None
+
+    left_cutoff = vendor_left_x + 260  # generous single-column width; excludes a side-by-side table
+
+    address_lines: List[str] = []
+    for _, ws in lines[vendor_idx + 1 : vendor_idx + 6]:
+        left_words = [w for w in sorted(ws, key=lambda w: w["x0"]) if w["x0"] < left_cutoff]
+        line_text = " ".join(w["text"] for w in left_words).strip()
+        if _is_location_stop(line_text):
+            break
+        if line_text:
+            address_lines.append(line_text.rstrip(","))
+    return ", ".join(address_lines) if address_lines else None
 
 
 def _extract_invoice_no(full_text: str) -> Optional[str]:
@@ -153,6 +236,71 @@ def _extract_invoice_no(full_text: str) -> Optional[str]:
             val = m.group(1).strip().rstrip(".")
             if val and val.upper() not in ("NO", "DATE", "TERMS", "INVOICE", "PLOT"):
                 return val
+    return None
+
+
+_TOTAL_LABEL_RE = re.compile(
+    r"(?:grand\s*total|total\s*amount|net\s*amount|amount\s*payable|net\s*payable|"
+    r"total\s*invoice\s*value|invoice\s*total|balance\s*due)\s*[:\-]?\s*"
+    r"(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)",
+    re.IGNORECASE,
+)
+_BARE_TOTAL_RE = re.compile(
+    r"(?<![a-z])total\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)",
+    re.IGNORECASE,
+)
+
+
+def _extract_total_amount(full_text: str) -> Optional[float]:
+    """Prefer an explicit grand-total / amount-payable label (most reliable, since it's
+    what the vendor actually billed after tax/discount - line-item qty*rate sums can miss
+    this when GST or rounding is involved). Falls back to a bare "Total" label, taking the
+    largest match found since a document can have several ("Total Qty", subtotals, etc.)."""
+    matches = _TOTAL_LABEL_RE.findall(full_text)
+    if matches:
+        try:
+            return max(float(m.replace(",", "")) for m in matches)
+        except ValueError:
+            pass
+
+    matches = _BARE_TOTAL_RE.findall(full_text)
+    if matches:
+        try:
+            return max(float(m.replace(",", "")) for m in matches)
+        except ValueError:
+            pass
+    return None
+
+
+_DATE_PATTERNS = (
+    (re.compile(r"\b(\d{1,2})[/\-\.](\d{1,2})[/\-\.](\d{4})\b"), "%d/%m/%Y"),
+    (re.compile(r"\b(\d{4})[/\-\.](\d{1,2})[/\-\.](\d{1,2})\b"), "%Y/%m/%d"),
+    (re.compile(r"\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})\b", re.IGNORECASE), "%d %b %Y"),
+)
+
+
+def _extract_invoice_date(full_text: str) -> Optional[str]:
+    """Looks near an "Invoice Date" / "Dated" label first, then anywhere on the page,
+    trying DD/MM/YYYY, YYYY-MM-DD and "DD Mon YYYY" forms. Returns an ISO date string."""
+    window = full_text
+    label = re.search(r"(?:invoice\s*date|dated|date\s*of\s*invoice)\s*[:\-]?", full_text, re.IGNORECASE)
+    if label:
+        window = full_text[label.end(): label.end() + 40] + "\n" + full_text
+
+    for pattern, fmt in _DATE_PATTERNS:
+        m = pattern.search(window)
+        if not m:
+            continue
+        raw = m.group(0)
+        try:
+            if fmt == "%d %b %Y":
+                normalized = f"{m.group(1)} {m.group(2)[:3]} {m.group(3)}"
+                parsed = datetime.strptime(normalized, "%d %b %Y")
+            else:
+                parsed = datetime.strptime(raw.replace("-", "/").replace(".", "/"), fmt.replace("-", "/"))
+            return parsed.date().isoformat()
+        except ValueError:
+            continue
     return None
 
 
@@ -577,6 +725,7 @@ async def parse_invoice_pdf(file: UploadFile) -> dict:
 
     full_text = ""
     vendor: Optional[str] = None
+    vendor_location: Optional[str] = None
     items: List[dict] = []
 
     with pdf:
@@ -586,6 +735,7 @@ async def parse_invoice_pdf(file: UploadFile) -> dict:
 
             if page_idx == 0:
                 vendor = _extract_vendor(page_text)
+                vendor_location = _extract_vendor_location(page, vendor)
 
             # --- Primary: word-position reconstruction ---
             page_items = _extract_by_words(page)
@@ -624,10 +774,15 @@ async def parse_invoice_pdf(file: UploadFile) -> dict:
         )
 
     invoice_no = _extract_invoice_no(full_text)
+    total_amount = _extract_total_amount(full_text)
+    invoice_date = _extract_invoice_date(full_text)
 
     return {
         "vendor": vendor,
+        "vendor_location": vendor_location,
         "invoice_no": invoice_no,
+        "invoice_date": invoice_date,
+        "total_amount": total_amount,
         "items": [
             {**it, "brand": _detect_brand(it["part_number"], it["description"], vendor or "")}
             for it in items

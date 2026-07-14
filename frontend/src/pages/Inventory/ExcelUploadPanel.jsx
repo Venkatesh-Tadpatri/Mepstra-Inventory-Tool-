@@ -16,8 +16,10 @@ import Stack from "@mui/material/Stack";
 import IconButton from "@mui/material/IconButton";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DownloadIcon from "@mui/icons-material/Download";
+import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
+import BarcodeScannerDialog from "../../components/common/BarcodeScannerDialog";
 import FileDropzone from "../../components/common/FileDropzone";
 import {
   downloadItemTemplate,
@@ -33,6 +35,7 @@ export default function ExcelUploadPanel() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
   const [snackbar, setSnackbar] = useState(null);
+  const [scanRowIdx, setScanRowIdx] = useState(null);
 
   async function handleParse() {
     setError("");
@@ -64,6 +67,11 @@ export default function ExcelUploadPanel() {
 
   function removeRow(idx) {
     setItems((rows) => rows.filter((_, i) => i !== idx));
+  }
+
+  function handleScanForRow(code) {
+    if (scanRowIdx !== null) updateRow(scanRowIdx, "barcode", code);
+    setScanRowIdx(null);
   }
 
   async function handleUpload() {
@@ -216,14 +224,19 @@ export default function ExcelUploadPanel() {
                     />
                   </TableCell>
                   <TableCell>
-                    <TextField
-                      size="small"
-                      variant="standard"
-                      placeholder="-"
-                      value={row.barcode}
-                      onChange={(e) => updateRow(idx, "barcode", e.target.value)}
-                      sx={{ width: 110 }}
-                    />
+                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                      <TextField
+                        size="small"
+                        variant="standard"
+                        placeholder="-"
+                        value={row.barcode}
+                        onChange={(e) => updateRow(idx, "barcode", e.target.value)}
+                        sx={{ width: 110 }}
+                      />
+                      <IconButton size="small" onClick={() => setScanRowIdx(idx)}>
+                        <QrCodeScannerIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
                   </TableCell>
                   <TableCell>
                     <TextField
@@ -269,6 +282,13 @@ export default function ExcelUploadPanel() {
           </Alert>
         )}
       </Snackbar>
+
+      <BarcodeScannerDialog
+        open={scanRowIdx !== null}
+        onClose={() => setScanRowIdx(null)}
+        onDetected={handleScanForRow}
+        title="Scan Barcode"
+      />
     </Box>
   );
 }

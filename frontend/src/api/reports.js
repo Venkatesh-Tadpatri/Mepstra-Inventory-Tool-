@@ -20,3 +20,11 @@ export async function downloadReportWithBody(path, filename, payload) {
   const response = await apiClient.post(path, payload, { responseType: "blob" });
   saveBlob(response.data, filename);
 }
+
+// Opens the PDF in a new tab instead of silently saving it, so the user can review it
+// (and use the browser's own print button/dialog) before anything gets printed.
+export async function openReportWithBody(path, payload) {
+  const response = await apiClient.post(path, payload, { responseType: "blob" });
+  const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
+  window.open(url, "_blank");
+}

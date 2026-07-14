@@ -4,6 +4,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
@@ -13,7 +14,8 @@ from app.models.project import ProjectAllocation
 from app.models.purchase import PurchaseRequisition, RequisitionStatus
 from app.models.user import User
 from app.services.bom_check_service import run_bom_check
-from app.services.inventory_helpers import derive_status, get_available_qty
+from app.services.inventory_helpers import derive_status, get_available_qty, make_item_identity
+from app.services.label_pdf_service import generate_label_sheet_pdf
 from app.services.report_excel_service import generate_report_excel
 from app.services.report_pdf_service import generate_report_pdf
 
@@ -92,6 +94,8 @@ def recommendations_excel(
 class RecommendationRowIn(BaseModel):
     item_code: str
     description: str = ""
+    vendor: str = ""
+    lead_time_label: str = ""
     required_qty: float = 0
     available_qty: float = 0
     to_purchase_qty: float = 0
@@ -102,9 +106,17 @@ class RecommendationCustomRequest(BaseModel):
 
 
 def _custom_recommendation_rows(payload: RecommendationCustomRequest):
-    columns = ["Item Code", "Description", "Required Qty", "Available Qty", "To Purchase"]
+    columns = ["Item Code", "Description", "Vendor", "Lead Time", "Required Qty", "Available Qty", "To Purchase"]
     rows = [
-        [r.item_code, r.description, r.required_qty, r.available_qty, r.to_purchase_qty]
+        [
+            r.item_code,
+            r.description,
+            r.vendor or "--",
+            r.lead_time_label or "--",
+            r.required_qty,
+            r.available_qty,
+            r.to_purchase_qty,
+        ]
         for r in payload.rows
     ]
     return columns, rows
@@ -212,3 +224,94 @@ def allocation_excel(allocation_id: int, db: Session = Depends(get_db), _: User 
     project_name, columns, rows = _allocation_rows(db, allocation_id)
     excel = generate_report_excel(f"Project Allocation - {project_name}", columns, rows)
     return _stream(excel, XLSX_MEDIA, f"allocation_{allocation_id}.xlsx")
+
+
+class LabelItemRequest(BaseModel):
+    item_id: int
+    qty: int = 1
+
+
+class LabelSheetRequest(BaseModel):
+    items: List[LabelItemRequest]
+    kind: str = "barcode"
+
+
+@router.post("/labels.pdf")
+def labels_pdf(
+    payload: LabelSheetRequest, db: Session = Depends(get_db), _: User = Depends(get_current_user)
+):
+    item_ids = [i.item_id for i in payload.items]
+    items_by_id = {item.id: item for item in db.query(Item).filter(Item.id.in_(item_ids)).all()}
+
+    entries = []
+    for line in payload.items:
+        item = items_by_id.get(line.item_id)
+        if not item:
+            continue
+        symbol_text = (item.qr_code if payload.kind == "qr" else item.barcode) or item.item_code
+        for _copy in range(max(1, line.qty)):
+            entries.append(
+                {
+                    "item_code": item.item_code,
+                    "description": item.description,
+                    "rate": item.rate,
+                    "symbol_text": symbol_text,
+                }
+            )
+
+    if not entries:
+        raise HTTPException(status_code=400, detail="No valid items to print")
+
+    pdf = generate_label_sheet_pdf(entries, kind=payload.kind)
+    return _stream(pdf, PDF_MEDIA, "item_labels.pdf")
+
+
+class LabelPreviewItem(BaseModel):
+    item_code: str
+    description: str = ""
+    rate: float = 0
+    qty: int = 1
+    date: str = ""
+
+
+class LabelPreviewRequest(BaseModel):
+    items: List[LabelPreviewItem]
+    kind: str = "barcode"
+
+
+@router.post("/labels/preview.pdf")
+def labels_preview_pdf(
+    payload: LabelPreviewRequest, db: Session = Depends(get_db), _: User = Depends(get_current_user)
+):
+    """Labels for items on the invoice/Excel upload review screens, before the
+    upload is confirmed. Uses each item's real barcode/QR if it already exists
+    in Inventory Master (same identity used everywhere else in the app), or the
+    standard MEP-<CODE> identity for brand-new items not yet created."""
+    entries = []
+    for line in payload.items:
+        item_code = line.item_code.strip()
+        if not item_code:
+            continue
+        existing = db.query(Item).filter(func.upper(Item.item_code) == item_code.upper()).first()
+        if existing:
+            symbol_text = (existing.qr_code if payload.kind == "qr" else existing.barcode) or make_item_identity(
+                item_code
+            )
+        else:
+            symbol_text = make_item_identity(item_code)
+        for _copy in range(max(1, line.qty)):
+            entries.append(
+                {
+                    "item_code": item_code,
+                    "description": line.description,
+                    "rate": line.rate,
+                    "symbol_text": symbol_text,
+                    "date": line.date,
+                }
+            )
+
+    if not entries:
+        raise HTTPException(status_code=400, detail="No valid items to print")
+
+    pdf = generate_label_sheet_pdf(entries, kind=payload.kind)
+    return _stream(pdf, PDF_MEDIA, "batch_labels.pdf")

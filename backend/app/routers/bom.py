@@ -1,4 +1,5 @@
 import io
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user, get_db, require_role
 from app.models.bom import BomHeader, BomItem
 from app.models.project import Project
+from app.models.purchase import PurchaseRequisition
 from app.models.user import User, UserRole
 from app.schemas.bom import BomCheckResult, BomHeaderOut, BomReportRow
 from app.services.bom_check_service import run_bom_check
@@ -40,16 +42,24 @@ def list_bom_reports(
     month: Optional[int] = Query(default=None, ge=1, le=12),
     year: Optional[int] = Query(default=None, ge=2000),
     project_name: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
     query = db.query(BomHeader)
     if project_name:
         query = query.filter(BomHeader.project_name.ilike(f"%{project_name}%"))
-    if year:
-        query = query.filter(extract("year", BomHeader.uploaded_at) == year)
-    if month:
-        query = query.filter(extract("month", BomHeader.uploaded_at) == month)
+    if start_date or end_date:
+        if start_date:
+            query = query.filter(BomHeader.uploaded_at >= datetime.fromisoformat(start_date))
+        if end_date:
+            query = query.filter(BomHeader.uploaded_at < datetime.fromisoformat(end_date) + timedelta(days=1))
+    else:
+        if year:
+            query = query.filter(extract("year", BomHeader.uploaded_at) == year)
+        if month:
+            query = query.filter(extract("month", BomHeader.uploaded_at) == month)
 
     headers = query.order_by(BomHeader.uploaded_at.desc()).all()
 
@@ -139,6 +149,23 @@ async def upload_bom(
 
     db.refresh(bom_header)
     return bom_header
+
+
+@router.delete("/{bom_id}", status_code=204)
+def delete_bom(
+    bom_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role(*UPLOAD_ROLES)),
+):
+    bom = db.query(BomHeader).filter(BomHeader.id == bom_id).first()
+    if not bom:
+        raise HTTPException(status_code=404, detail="BOM not found")
+    db.query(PurchaseRequisition).filter(PurchaseRequisition.source_bom_header_id == bom_id).update(
+        {"source_bom_header_id": None}
+    )
+    db.delete(bom)
+    db.commit()
+    return None
 
 
 @router.post("/{bom_id}/check", response_model=BomCheckResult)

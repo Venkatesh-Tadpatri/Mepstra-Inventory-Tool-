@@ -8,6 +8,116 @@ export function useItems() {
   });
 }
 
+export function useLookupItemByCode() {
+  return useMutation({
+    mutationFn: async (code) =>
+      (await apiClient.get("/inventory/items/lookup", { params: { code } })).data,
+  });
+}
+
+export async function fetchItemSymbolUrl(itemId, kind = "barcode") {
+  const response = await apiClient.get(`/inventory/items/${itemId}/symbol.png`, {
+    params: { kind },
+    responseType: "blob",
+  });
+  return window.URL.createObjectURL(new Blob([response.data], { type: "image/png" }));
+}
+
+export function useItemInvoiceHistory(itemId) {
+  return useQuery({
+    queryKey: ["item-invoice-history", itemId],
+    enabled: Boolean(itemId),
+    queryFn: async () => (await apiClient.get(`/inventory/items/${itemId}/invoice-history`)).data,
+  });
+}
+
+export function useStockAvailability() {
+  return useQuery({
+    queryKey: ["stock-availability"],
+    queryFn: async () => (await apiClient.get("/inventory/availability")).data,
+  });
+}
+
+export function useBatchRecommendations(itemId) {
+  return useQuery({
+    queryKey: ["batch-recommendations", itemId || "all"],
+    queryFn: async () =>
+      (
+        await apiClient.get("/inventory/batch-recommendations", {
+          params: itemId ? { item_id: itemId } : {},
+        })
+      ).data,
+  });
+}
+
+export function usePriceTrends(params = {}) {
+  return useQuery({
+    queryKey: ["price-trends", params],
+    queryFn: async () => (await apiClient.get("/inventory/price-trends", { params })).data,
+  });
+}
+
+export function useSupplierFinancials() {
+  return useQuery({
+    queryKey: ["supplier-financials"],
+    queryFn: async () => (await apiClient.get("/inventory/suppliers/financials")).data,
+  });
+}
+
+export function useVendorInvoices(vendor) {
+  return useQuery({
+    queryKey: ["vendor-invoices", vendor],
+    enabled: Boolean(vendor),
+    queryFn: async () =>
+      (await apiClient.get("/inventory/items/upload-history", { params: { vendor, period: "all" } })).data,
+  });
+}
+
+export function useCreateManualInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => (await apiClient.post("/inventory/items/manual-invoice", payload)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["supplier-financials"] });
+      queryClient.invalidateQueries({ queryKey: ["upload-history"] });
+      queryClient.invalidateQueries({ queryKey: ["vendor-invoices"] });
+    },
+  });
+}
+
+export function useConfirmFinancialInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, payload }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("payload", JSON.stringify(payload));
+      const { data } = await apiClient.post("/inventory/items/confirm-financial-invoice", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["supplier-financials"] });
+      queryClient.invalidateQueries({ queryKey: ["upload-history"] });
+      queryClient.invalidateQueries({ queryKey: ["vendor-invoices"] });
+    },
+  });
+}
+
+export function useUpdateInvoicePayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, payload }) =>
+      (await apiClient.put(`/inventory/items/upload-history/${id}/payment`, payload)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["supplier-financials"] });
+      queryClient.invalidateQueries({ queryKey: ["upload-history"] });
+      queryClient.invalidateQueries({ queryKey: ["vendor-invoices"] });
+    },
+  });
+}
+
 export function useLocations() {
   return useQuery({
     queryKey: ["locations"],
@@ -66,6 +176,7 @@ export function useUploadItems() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["items"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-availability"] });
     },
   });
 }
@@ -112,6 +223,8 @@ export function useConfirmInvoiceUpload() {
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
       queryClient.invalidateQueries({ queryKey: ["upload-history"] });
+      queryClient.invalidateQueries({ queryKey: ["supplier-financials"] });
+      queryClient.invalidateQueries({ queryKey: ["price-trends"] });
     },
   });
 }
@@ -144,6 +257,7 @@ export function useConfirmExcelUpload() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["items"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-availability"] });
       queryClient.invalidateQueries({ queryKey: ["upload-history"] });
     },
   });

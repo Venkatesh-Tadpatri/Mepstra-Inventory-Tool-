@@ -24,8 +24,9 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 
 import { useItems } from "../../api/inventory";
-import { useCreatePurchaseOrder, usePurchaseOrders, useUpdatePurchaseOrderStatus } from "../../api/purchase";
+import { useCreatePurchaseOrder, usePurchaseOrders, useUpdatePurchaseOrderStatus, useVendorSuggestions } from "../../api/purchase";
 import { useAuth } from "../../context/AuthContext";
+import LeadTimeChip from "../../components/common/LeadTimeChip";
 
 const STATUS_COLOR = { DRAFT: "default", SENT: "info", RECEIVED: "success", CLOSED: "warning" };
 const STATUS_FLOW = { DRAFT: "SENT", SENT: "RECEIVED", RECEIVED: "CLOSED" };
@@ -42,6 +43,8 @@ export default function PurchaseOrders() {
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ po_number: "", supplier: "", items: [{ item_id: "", qty: "", rate: "" }] });
+  const selectedSuggestionItem = form.items.find((line) => line.item_id)?.item_id;
+  const { data: vendorSuggestions } = useVendorSuggestions(selectedSuggestionItem);
 
   function addLine() {
     setForm((f) => ({ ...f, items: [...f.items, { item_id: "", qty: "", rate: "" }] }));
@@ -53,6 +56,18 @@ export default function PurchaseOrders() {
       next[idx] = { ...next[idx], [field]: value };
       return { ...f, items: next };
     });
+  }
+
+  function applyVendorSuggestion(suggestion) {
+    setForm((f) => ({
+      ...f,
+      supplier: suggestion.vendor,
+      items: f.items.map((line) =>
+        String(line.item_id) === String(selectedSuggestionItem)
+          ? { ...line, rate: suggestion.previous_purchase_price }
+          : line,
+      ),
+    }));
   }
 
   function removeLine(idx) {
@@ -195,6 +210,55 @@ export default function PurchaseOrders() {
             <Button startIcon={<AddIcon />} onClick={addLine} sx={{ alignSelf: "flex-start" }}>
               Add Line
             </Button>
+
+            {selectedSuggestionItem && (
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+                <Typography variant="subtitle2" fontWeight={700} mb={1}>
+                  Vendor Suggestions
+                </Typography>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Vendor</TableCell>
+                      <TableCell align="right">Last Price</TableCell>
+                      <TableCell>Last Purchase</TableCell>
+                      <TableCell align="right">Frequency</TableCell>
+                      <TableCell align="right">Rating</TableCell>
+                      <TableCell align="right">Lead Time</TableCell>
+                      <TableCell align="right">Use</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {!vendorSuggestions?.length && (
+                      <TableRow>
+                        <TableCell colSpan={7} align="center" sx={{ color: "text.secondary" }}>
+                          No previous supplier history for the selected item.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {vendorSuggestions?.map((suggestion) => (
+                      <TableRow key={suggestion.vendor}>
+                        <TableCell>{suggestion.vendor}</TableCell>
+                        <TableCell align="right">
+                          Rs. {Number(suggestion.previous_purchase_price || 0).toLocaleString("en-IN")}
+                        </TableCell>
+                        <TableCell>{new Date(suggestion.last_purchase_date).toLocaleDateString("en-IN")}</TableCell>
+                        <TableCell align="right">{suggestion.purchase_frequency}</TableCell>
+                        <TableCell align="right">{suggestion.vendor_rating.toFixed(1)}</TableCell>
+                        <TableCell align="right">
+                          <LeadTimeChip label={suggestion.lead_time_label} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button size="small" onClick={() => applyVendorSuggestion(suggestion)}>
+                            Apply
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Paper>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>

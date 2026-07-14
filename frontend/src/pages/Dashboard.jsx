@@ -1,4 +1,6 @@
+import { Link } from "react-router-dom";
 import Grid from "@mui/material/Grid";
+import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
@@ -19,10 +21,15 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import ReportProblemIcon from "@mui/icons-material/ReportProblem";
 import AssignmentLateIcon from "@mui/icons-material/AssignmentLate";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import TimelineIcon from "@mui/icons-material/Timeline";
+import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip as ChartTooltip } from "recharts";
 
 import StatCard from "../components/common/StatCard";
 import StockStatusDonut from "../components/charts/StockStatusDonut";
 import { useDashboardSummary } from "../api/dashboard";
+import { useBatchRecommendations, usePriceTrends, useSupplierFinancials } from "../api/inventory";
 import { brand } from "../theme";
 
 function formatINR(value) {
@@ -31,6 +38,9 @@ function formatINR(value) {
 
 export default function Dashboard() {
   const { data, isLoading } = useDashboardSummary();
+  const { data: supplierFinancials } = useSupplierFinancials();
+  const { data: batchRecommendations } = useBatchRecommendations();
+  const { data: priceTrends } = usePriceTrends();
 
   if (isLoading || !data) {
     return (
@@ -150,6 +160,110 @@ export default function Dashboard() {
                 </TableBody>
               </Table>
             </TableContainer>
+          </Paper>
+        </Grid>
+      </Grid>
+
+      <Grid container spacing={2} mt={0}>
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 2.5, height: "100%" }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1.5}>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <LocalShippingIcon sx={{ color: brand.orange }} />
+                <Typography variant="h6" fontWeight={700}>
+                  Supplier Financials
+                </Typography>
+              </Stack>
+              <Button component={Link} to="/inventory/suppliers" size="small">
+                View all
+              </Button>
+            </Stack>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Supplier</TableCell>
+                  <TableCell align="right">Outstanding</TableCell>
+                  <TableCell align="right">Overdue</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(supplierFinancials || []).slice(0, 5).map((row) => (
+                  <TableRow key={row.vendor}>
+                    <TableCell>{row.vendor}</TableCell>
+                    <TableCell align="right">{formatINR(row.outstanding_amount)}</TableCell>
+                    <TableCell align="right">
+                      <Chip size="small" label={row.overdue_invoices} color={row.overdue_invoices ? "error" : "default"} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {!supplierFinancials?.length && (
+                  <TableRow><TableCell colSpan={3} align="center" sx={{ color: "text.secondary" }}>No supplier invoices yet.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Paper>
+        </Grid>
+
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 2.5, height: "100%" }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1.5}>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <ReceiptLongIcon sx={{ color: brand.green }} />
+                <Typography variant="h6" fontWeight={700}>
+                  FIFO / FEFO Priorities
+                </Typography>
+              </Stack>
+              <Button component={Link} to="/inventory/batch-recommendations" size="small">
+                View all
+              </Button>
+            </Stack>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Item</TableCell>
+                  <TableCell>Batch</TableCell>
+                  <TableCell>Recommendation</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(batchRecommendations || []).slice(0, 5).map((row, idx) => (
+                  <TableRow key={`${row.item_id}-${row.batch || idx}`}>
+                    <TableCell>{row.item_code}</TableCell>
+                    <TableCell>{row.batch || "-"}</TableCell>
+                    <TableCell>{row.recommendation}</TableCell>
+                  </TableRow>
+                ))}
+                {!batchRecommendations?.length && (
+                  <TableRow><TableCell colSpan={3} align="center" sx={{ color: "text.secondary" }}>No batch history yet.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Paper>
+        </Grid>
+
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 2.5, height: "100%" }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1.5}>
+              <Stack direction="row" alignItems="center" spacing={1}>
+                <TimelineIcon sx={{ color: brand.blue }} />
+                <Typography variant="h6" fontWeight={700}>
+                  Purchase Price Trend
+                </Typography>
+              </Stack>
+              <Button component={Link} to="/inventory/price-trends" size="small">
+                View all
+              </Button>
+            </Stack>
+            <Box sx={{ height: 210 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={priceTrends?.trends || []}>
+                  <XAxis dataKey="period" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} width={48} />
+                  <ChartTooltip />
+                  <Line type="monotone" dataKey="average_rate" stroke={brand.blue} strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </Box>
           </Paper>
         </Grid>
       </Grid>

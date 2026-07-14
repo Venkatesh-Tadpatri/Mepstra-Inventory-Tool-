@@ -24,6 +24,16 @@ export function useUploadBom() {
   });
 }
 
+export function useDeleteBom() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (bomId) => {
+      await apiClient.delete(`/bom/${bomId}`);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["boms"] }),
+  });
+}
+
 export function useProjectBomItems(projectName) {
   return useQuery({
     queryKey: ["bom-latest-for-project", projectName],
@@ -47,9 +57,9 @@ export function useRunBomCheck() {
 }
 
 export function useBomReports(filters = {}) {
-  const { month, year, projectName } = filters;
+  const { month, year, projectName, startDate, endDate } = filters;
   return useQuery({
-    queryKey: ["bom-reports", month, year, projectName],
+    queryKey: ["bom-reports", month, year, projectName, startDate, endDate],
     queryFn: async () =>
       (
         await apiClient.get("/bom/reports/list", {
@@ -57,6 +67,8 @@ export function useBomReports(filters = {}) {
             month: month || undefined,
             year: year || undefined,
             project_name: projectName || undefined,
+            start_date: startDate || undefined,
+            end_date: endDate || undefined,
           },
         })
       ).data,
