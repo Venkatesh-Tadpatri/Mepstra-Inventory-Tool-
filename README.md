@@ -32,6 +32,11 @@ pip install --cert "$env:USERPROFILE\.certs\norton-root-ca.pem" -r requirements.
 # or set: $env:PIP_CERT = "$env:USERPROFILE\.certs\norton-root-ca.pem"
 ```
 
+If the same interception blocks the **Local Purchase** AI extraction call at runtime (not just
+installs), the backend auto-trusts a combined cert bundle at `backend/certs/combined_ca_bundle.pem`
+if present — no code changes needed, just generate that file with your AV's exported root cert
+appended to a standard `certifi` bundle.
+
 ## 1. Prerequisites
 
 Install these if you don't already have them:
@@ -75,6 +80,16 @@ DATABASE_URL=mysql+pymysql://root:yourpassword@localhost:3306/mepstra_inventory
 > **No MySQL yet?** For a zero-setup trial, comment out the MySQL line and use SQLite instead:
 > `DATABASE_URL=sqlite:///./mepstra_inventory.db`
 
+Optional — only needed for the **Local Purchase** page's "photo of a handwritten bill" AI extraction
+feature: get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) and
+set it in `.env`:
+
+```
+GEMINI_API_KEY=your-key-here
+```
+
+Everything else works without it; that one feature just returns a clear error until it's set.
+
 Create tables and the first Super Admin account:
 
 ```bash
@@ -114,7 +129,7 @@ copy .env.example .env        # Windows; cp on macOS/Linux
 npm run dev
 ```
 
-Open `http://localhost:5173` and log in with the Super Admin credentials from the seed step.
+Open `http://localhost:5174` and log in with the Super Admin credentials from the seed step.
 
 ## 4. Day-to-day workflow
 
@@ -129,7 +144,10 @@ Open `http://localhost:5173` and log in with the Super Admin credentials from th
    raises a Purchase Order; marking it **Received** adds the stock back into inventory.
 5. **Store Manager** allocates stock to a **Project**, which reduces inventory and logs a ledger
    entry.
-6. The **Dashboard** and **Reports** pages give live totals, a stock-status donut chart, low-stock
+6. For informal, off-record buying, **Local Purchase** lets Store Manager/Purchase snap a photo of a
+   handwritten vendor bill — Gemini AI reads the vendor, date, and line items, which are reviewed
+   and confirmed to add stock instantly (requires `GEMINI_API_KEY`, see backend setup).
+7. The **Dashboard** and **Reports** pages give live totals, a stock-status donut chart, low-stock
    alerts, and downloadable MEPSTRA-branded PDF/Excel reports.
 
 A background job (APScheduler, every 15 minutes by default — see `LOW_STOCK_SCAN_INTERVAL_MINUTES`

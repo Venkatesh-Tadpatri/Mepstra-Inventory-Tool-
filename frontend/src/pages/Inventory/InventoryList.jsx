@@ -48,6 +48,7 @@ import { useAuth } from "../../context/AuthContext";
 import { brand } from "../../theme";
 import { openReportWithBody } from "../../api/reports";
 import {
+  useBatchRecommendations,
   useCreateItem,
   useCreateTransaction,
   useDeleteItem,
@@ -60,6 +61,54 @@ import {
 
 const WRITE_ROLES = ["SUPER_ADMIN", "ADMIN", "STORE_MANAGER"];
 const STATUS_OPTIONS = ["ALL", "Available", "Shortage", "Out of Stock"];
+
+function BatchHoverCell({ item }) {
+  const [open, setOpen] = useState(false);
+  const { data, isLoading } = useBatchRecommendations(item.id, { enabled: open });
+  const batches = data || [];
+  const totalQty = batches.reduce((sum, b) => sum + (b.available_qty || 0), 0);
+  const distinctDates = new Set(batches.map((b) => b.purchase_date || "no-date")).size;
+
+  const tooltipContent = !open ? "" : isLoading ? (
+    "Loading batches…"
+  ) : batches.length === 0 ? (
+    "No batch/date history for this item yet."
+  ) : (
+    <Box sx={{ py: 0.25 }}>
+      <Typography variant="caption" sx={{ display: "block", fontWeight: 700, color: "#fff", mb: 0.75 }}>
+        {distinctDates <= 1
+          ? `All ${totalQty} units received on the same date`
+          : `${totalQty} units, split across ${distinctDates} different dates`}
+      </Typography>
+      <Stack spacing={0.75}>
+        {batches.map((b, i) => (
+          <Box key={`${b.batch || "no-batch"}-${i}`}>
+            <Typography variant="caption" sx={{ display: "block", fontWeight: 700, color: "#fff" }}>
+              {b.purchase_date ? new Date(b.purchase_date).toLocaleDateString("en-IN") : "No date"} — Qty {b.available_qty}
+              {batches.length > 1 && i === 0 ? " (oldest — issue first)" : ""}
+            </Typography>
+            <Typography variant="caption" sx={{ display: "block", opacity: 0.85 }}>
+              Batch {b.batch || "—"}
+              {b.supplier ? ` · ${b.supplier}` : ""}
+            </Typography>
+          </Box>
+        ))}
+      </Stack>
+    </Box>
+  );
+
+  return (
+    <Tooltip title={tooltipContent} onOpen={() => setOpen(true)} arrow placement="left">
+      <Typography
+        variant="body2"
+        fontWeight={800}
+        sx={{ cursor: "help", textDecoration: "underline dotted", textUnderlineOffset: 3 }}
+      >
+        {item.available_qty}
+      </Typography>
+    </Tooltip>
+  );
+}
 
 const emptyItem = {
   item_code: "",
@@ -364,7 +413,7 @@ export default function InventoryList() {
                   <TableCell>{item.brand || "-"}</TableCell>
                   <TableCell>{item.uom}</TableCell>
                   <TableCell align="right">{formatCurrency(item.rate)}</TableCell>
-                  <TableCell align="right"><Typography variant="body2" fontWeight={800}>{item.available_qty}</Typography></TableCell>
+                  <TableCell align="right"><BatchHoverCell item={item} /></TableCell>
                   <TableCell align="right">{item.allocated_qty || 0}</TableCell>
                   <TableCell><StatusChip status={item.status} /></TableCell>
                   <TableCell>

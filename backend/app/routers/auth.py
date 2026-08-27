@@ -83,7 +83,13 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
                 detail="Could not send OTP email. Please try again later.",
             )
 
-    return {"message": GENERIC_OTP_SENT_MESSAGE}
+    # In development, return the OTP in the response for easier testing
+    response = {"message": GENERIC_OTP_SENT_MESSAGE}
+    if settings.ENV == "development" and user:
+        logger.info("Development OTP for %s: %s", payload.email, otp_code)
+        response["otp"] = otp_code
+
+    return response
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)

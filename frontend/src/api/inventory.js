@@ -38,9 +38,10 @@ export function useStockAvailability() {
   });
 }
 
-export function useBatchRecommendations(itemId) {
+export function useBatchRecommendations(itemId, { enabled = true } = {}) {
   return useQuery({
     queryKey: ["batch-recommendations", itemId || "all"],
+    enabled,
     queryFn: async () =>
       (
         await apiClient.get("/inventory/batch-recommendations", {

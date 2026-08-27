@@ -19,6 +19,8 @@ export function AuthProvider({ children }) {
     const data = await loginRequest(email, password);
     const userInfo = { name: data.name, email: data.email, role: data.role };
     localStorage.setItem("mepstra_token", data.access_token);
+    // also set legacy `token` key so other pages or older code pick it up
+    localStorage.setItem("token", data.access_token);
     localStorage.setItem("mepstra_user", JSON.stringify(userInfo));
     setUser(userInfo);
     return userInfo;
